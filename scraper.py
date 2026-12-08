@@ -277,10 +277,14 @@ def main():
 
         week_teams = scrape_teams(week_soup)
 
-        cache["weeks"][week["id"]] = {
-            "label": week["label"],
-            "teams": week_teams
-        }
+if not week_teams:
+    print(f"Skipping {week['id']}: No injury data available")
+    continue
+
+cache["weeks"][week["id"]] = {
+    "label": week["label"],
+    "teams": week_teams
+}
 
         print(
             f"Backfilled {week['id']}: "
