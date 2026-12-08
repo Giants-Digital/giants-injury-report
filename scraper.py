@@ -1,6 +1,11 @@
 """
-Scrapes the New York Giants injury report and saves
-the results to data/injury-data.json.
+New York Giants Injury Report Scraper
+
+Collects injury report information from Giants.com
+and saves it to data/injury-data.json.
+
+Preserves historical weeks and skips weeks without
+published injury report information.
 """
 
 import json
@@ -12,8 +17,14 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 
+
+# ----------------------------------------
+# CONFIGURATION
+# ----------------------------------------
+
 BASE_URL = "https://www.giants.com"
 INDEX_PATH = "/team/injury-report/"
+
 OUT_PATH = Path(__file__).parent / "data" / "injury-data.json"
 
 HEADERS = {
@@ -22,6 +33,10 @@ HEADERS = {
 
 REQUEST_DELAY_SECONDS = 0.5
 
+
+# ----------------------------------------
+# IMAGE HELPERS
+# ----------------------------------------
 
 def force_crisp_headshot(src):
     if not src:
@@ -38,26 +53,39 @@ def force_png_logo(src):
     if not src:
         return src
 
-    return src + ".png" if re.search(
-        r"/clubs/logos/[A-Z]{2,3}$", src
-    ) else src
+    return (
+        src + ".png"
+        if re.search(r"/clubs/logos/[A-Z]{2,3}$", src)
+        else src
+    )
 
 
 def text(el):
     return el.get_text(strip=True) if el else ""
 
 
+# ----------------------------------------
+# FETCH PAGE
+# ----------------------------------------
+
 def fetch_soup(path):
-    resp = requests.get(
+    response = requests.get(
         BASE_URL + path,
         headers=HEADERS,
         timeout=20
     )
 
-    resp.raise_for_status()
+    response.raise_for_status()
 
-    return BeautifulSoup(resp.text, "html.parser")
+    return BeautifulSoup(
+        response.text,
+        "html.parser"
+    )
 
+
+# ----------------------------------------
+# DISCOVER AVAILABLE WEEKS
+# ----------------------------------------
 
 def discover_weeks(soup):
     select = soup.select_one(".d3-o-dropdown")
@@ -68,30 +96,34 @@ def discover_weeks(soup):
     if not select:
         return weeks, current_id
 
-    for opt in select.select("option"):
-        value = opt.get("value") or ""
+    for option in select.select("option"):
+        value = option.get("value") or ""
 
-        m = re.search(
+        match = re.search(
             r"/week/([A-Za-z]+-\d+)",
             value
         )
 
-        if not m:
+        if not match:
             continue
 
-        week_id = m.group(1).upper()
+        week_id = match.group(1).upper()
 
         weeks.append({
             "id": week_id,
-            "label": text(opt),
+            "label": text(option),
             "path": value
         })
 
-        if opt.has_attr("selected"):
+        if option.has_attr("selected"):
             current_id = week_id
 
     return weeks, current_id
 
+
+# ----------------------------------------
+# SCRAPE PLAYER INFORMATION
+# ----------------------------------------
 
 def scrape_container(container):
     club_name = text(
@@ -108,21 +140,24 @@ def scrape_container(container):
         (
             logo_img.get("data-src")
             or logo_img.get("src")
-        ) if logo_img else ""
+        )
+        if logo_img
+        else ""
     )
 
     header_cells = container.select("thead th")
 
     practice_days = [
-        text(th) for th in header_cells[3:6]
+        text(th)
+        for th in header_cells[3:6]
     ] or ["Day1", "Day2", "Day3"]
 
     players = []
 
     for row in container.select("tbody tr"):
-        tds = row.find_all("td")
+        cells = row.find_all("td")
 
-        if len(tds) < 7:
+        if len(cells) < 7:
             continue
 
         name_link = row.select_one(
@@ -133,11 +168,11 @@ def scrape_container(container):
             ".d3-o-player-roster__player-name"
         )
 
-        img = row.select_one(
+        image = row.select_one(
             'img[alt$="headshot"]'
         )
 
-        players.append({
+        player = {
             "name": (
                 text(name_link)
                 if name_link
@@ -146,27 +181,33 @@ def scrape_container(container):
 
             "href": (
                 name_link.get("href")
-                if name_link else ""
+                if name_link
+                else ""
             ),
 
             "img": force_crisp_headshot(
                 (
-                    img.get("data-src")
-                    or img.get("src")
-                ) if img else ""
+                    image.get("data-src")
+                    or image.get("src")
+                )
+                if image
+                else ""
             ),
 
-            "position": text(tds[1]),
-            "injury": text(tds[2]),
+            "position": text(cells[1]),
+
+            "injury": text(cells[2]),
 
             "practice": [
-                text(tds[3]),
-                text(tds[4]),
-                text(tds[5])
+                text(cells[3]),
+                text(cells[4]),
+                text(cells[5])
             ],
 
-            "status": text(tds[6])
-        })
+            "status": text(cells[6])
+        }
+
+        players.append(player)
 
     return {
         "club": club_name,
@@ -176,23 +217,35 @@ def scrape_container(container):
     }
 
 
+# ----------------------------------------
+# SCRAPE BOTH TEAMS
+# ----------------------------------------
+
 def scrape_teams(soup):
     containers = soup.select(
         ".nfl-o-injury-report__container"
     )
 
     teams = [
-        scrape_container(c)
-        for c in containers
+        scrape_container(container)
+        for container in containers
     ]
 
     return [
-        t for t in teams
-        if t["players"]
+        team
+        for team in teams
+        if team["players"]
     ]
 
 
+# ----------------------------------------
+# MAIN SCRAPER
+# ----------------------------------------
+
 def main():
+
+    print("Starting Giants injury report scraper...")
+
     index_soup = fetch_soup(INDEX_PATH)
 
     weeks, current_id = discover_weeks(index_soup)
@@ -204,6 +257,10 @@ def main():
         )
         sys.exit(1)
 
+    # ------------------------------------
+    # LOAD EXISTING DATA
+    # ------------------------------------
+
     cache = {
         "current": None,
         "weeks": {}
@@ -212,7 +269,7 @@ def main():
     if OUT_PATH.exists():
         try:
             loaded = json.loads(
-                OUT_PATH.read_text()
+                OUT_PATH.read_text(encoding="utf-8")
             )
 
             if (
@@ -222,25 +279,34 @@ def main():
                 cache = loaded
 
         except (json.JSONDecodeError, OSError):
-            pass
-# Remove previously cached weeks with no injury data
-cache["weeks"] = {
-    week_id: week_data
-    for week_id, week_data in cache["weeks"].items()
-    if isinstance(week_data, dict)
-    and isinstance(week_data.get("teams"), list)
-    and any(
-        isinstance(team, dict)
-        and isinstance(team.get("players"), list)
-        and team["players"]
-        for team in week_data["teams"]
-    )
-}
+            print("Existing JSON could not be read. Starting fresh.")
+
+    # ------------------------------------
+    # REMOVE EMPTY CACHED WEEKS
+    # ------------------------------------
+
+    cache["weeks"] = {
+        week_id: week_data
+        for week_id, week_data in cache["weeks"].items()
+        if isinstance(week_data, dict)
+        and isinstance(week_data.get("teams"), list)
+        and any(
+            isinstance(team, dict)
+            and isinstance(team.get("players"), list)
+            and team["players"]
+            for team in week_data["teams"]
+        )
+    }
+
+    # ------------------------------------
+    # GET CURRENT WEEK
+    # ------------------------------------
+
     current_label = next(
         (
-            w["label"]
-            for w in weeks
-            if w["id"] == current_id
+            week["label"]
+            for week in weeks
+            if week["id"] == current_id
         ),
         current_id
     )
@@ -249,7 +315,7 @@ cache["weeks"] = {
 
     if not current_teams:
         print(
-            "No injury report containers found.",
+            "No injury report containers found for current week.",
             file=sys.stderr
         )
         sys.exit(1)
@@ -266,7 +332,12 @@ cache["weeks"] = {
         f"{len(current_teams)} teams"
     )
 
+    # ------------------------------------
+    # COLLECT HISTORICAL WEEKS
+    # ------------------------------------
+
     for week in weeks:
+
         if (
             week["id"] == current_id
             or week["id"] in cache["weeks"]
@@ -280,28 +351,36 @@ cache["weeks"] = {
                 week["path"]
             )
 
-        except requests.RequestException as e:
+        except requests.RequestException as error:
             print(
-                f"Skipping {week['id']}: {e}",
+                f"Skipping {week['id']}: {error}",
                 file=sys.stderr
             )
             continue
 
         week_teams = scrape_teams(week_soup)
 
-if not week_teams:
-    print(f"Skipping {week['id']}: No injury data available")
-    continue
+        # Do not save weeks without injury reports
+        if not week_teams:
+            print(
+                f"Skipping {week['id']}: "
+                "No injury data available"
+            )
+            continue
 
-cache["weeks"][week["id"]] = {
-    "label": week["label"],
-    "teams": week_teams
-}
+        cache["weeks"][week["id"]] = {
+            "label": week["label"],
+            "teams": week_teams
+        }
 
         print(
             f"Backfilled {week['id']}: "
             f"{len(week_teams)} teams"
         )
+
+    # ------------------------------------
+    # SAVE JSON
+    # ------------------------------------
 
     OUT_PATH.parent.mkdir(
         parents=True,
@@ -317,10 +396,15 @@ cache["weeks"][week["id"]] = {
     )
 
     print(
-        f"Wrote {len(cache['weeks'])} weeks "
+        f"Successfully wrote "
+        f"{len(cache['weeks'])} weeks "
         f"to {OUT_PATH}"
     )
 
+
+# ----------------------------------------
+# RUN SCRIPT
+# ----------------------------------------
 
 if __name__ == "__main__":
     main()
