@@ -223,7 +223,19 @@ def main():
 
         except (json.JSONDecodeError, OSError):
             pass
-
+# Remove previously cached weeks with no injury data
+cache["weeks"] = {
+    week_id: week_data
+    for week_id, week_data in cache["weeks"].items()
+    if isinstance(week_data, dict)
+    and isinstance(week_data.get("teams"), list)
+    and any(
+        isinstance(team, dict)
+        and isinstance(team.get("players"), list)
+        and team["players"]
+        for team in week_data["teams"]
+    )
+}
     current_label = next(
         (
             w["label"]
