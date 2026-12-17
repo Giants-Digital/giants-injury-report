@@ -4,11 +4,7 @@ on:
   workflow_dispatch:
 
   schedule:
-    - cron: '15,30,45 16 * * *'
-      timezone: 'America/New_York'
-
-    - cron: '0 17 * * *'
-      timezone: 'America/New_York'
+    - cron: '5,10,15,20,25 21 * * *'
 
 permissions:
   contents: write
