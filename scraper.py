@@ -250,13 +250,29 @@ def main():
 
     weeks, current_id = discover_weeks(index_soup)
 
+        index_soup = fetch_soup(INDEX_PATH)
+
+    weeks, current_id = discover_weeks(index_soup)
+
+    # TEMPORARY DIAGNOSTIC
+    print(f"Available weeks: {weeks}", flush=True)
+    print(f"Selected week: {current_id}", flush=True)
+    print(
+        f"Dropdown found: {bool(index_soup.select_one('.d3-o-dropdown'))}",
+        flush=True
+    )
+    print(
+        f"Injury containers found: {len(index_soup.select('.nfl-o-injury-report__container'))}",
+        flush=True
+    )
+
     if not current_id:
         print(
             "Could not determine the currently selected week.",
             file=sys.stderr
         )
         sys.exit(1)
-
+        
     # ------------------------------------
     # LOAD EXISTING DATA
     # ------------------------------------
