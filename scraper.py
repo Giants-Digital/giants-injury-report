@@ -97,22 +97,25 @@ def discover_weeks(soup):
         return weeks, current_id
 
     for option in select.select("option"):
-        value = option.get("value") or ""
+        label = text(option).strip()
 
-        match = re.search(
-            r"/week/([A-Za-z]+-\d+)",
-            value
+        # Identify regular-season weeks
+        match = re.fullmatch(
+            r"WEEK\s+(\d+)",
+            label,
+            re.IGNORECASE
         )
 
         if not match:
             continue
 
-        week_id = match.group(1).upper()
+        week_number = int(match.group(1))
+        week_id = f"REG-{week_number}"
 
         weeks.append({
             "id": week_id,
-            "label": text(option),
-            "path": value
+            "label": label,
+            "path": f"/team/scraper/week/{week_id}"
         })
 
         if option.has_attr("selected"):
