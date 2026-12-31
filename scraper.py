@@ -250,6 +250,15 @@ def main():
 
     weeks, current_id = discover_weeks(index_soup)
 
+    dropdown = index_soup.select_one(".d3-o-dropdown")
+
+    if dropdown:
+        print(
+            "DROPDOWN HTML:",
+            str(dropdown)[:3000],
+            flush=True
+        )
+
     # TEMPORARY DIAGNOSTIC
     print(f"Available weeks: {weeks}", flush=True)
     print(f"Selected week: {current_id}", flush=True)
