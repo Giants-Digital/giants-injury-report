@@ -160,6 +160,13 @@ def scrape_container(container):
     for row in container.select("tbody tr"):
         cells = row.find_all("td")
 
+        if "Dallas Cowboys" in club_name:
+            print(
+                "COWBOYS ROW:",
+                [text(cell) for cell in cells],
+                flush=True
+            )
+
         if len(cells) < 7:
             continue
 
