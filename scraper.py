@@ -250,10 +250,6 @@ def main():
 
     weeks, current_id = discover_weeks(index_soup)
 
-        index_soup = fetch_soup(INDEX_PATH)
-
-    weeks, current_id = discover_weeks(index_soup)
-
     # TEMPORARY DIAGNOSTIC
     print(f"Available weeks: {weeks}", flush=True)
     print(f"Selected week: {current_id}", flush=True)
