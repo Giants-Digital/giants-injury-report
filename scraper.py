@@ -23,7 +23,7 @@ from bs4 import BeautifulSoup
 # ----------------------------------------
 
 BASE_URL = "https://www.giants.com"
-INDEX_PATH = "/team/scraper/"
+INDEX_PATH = "/team/scraper"
 
 OUT_PATH = Path(__file__).parent / "data" / "injury-data.json"
 
